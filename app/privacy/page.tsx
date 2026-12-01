@@ -2,7 +2,7 @@ import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 
 export const metadata = {
-  title: 'Privacy Policy | We Got Someone',
+  title: 'Privacy Policy',
 }
 
 const SECTIONS = [

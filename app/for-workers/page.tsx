@@ -3,7 +3,7 @@ import Image from 'next/image'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Get More Work: List Yourself Free | We Got Someone',
+  title: 'Get More Work: List Yourself Free',
   description: 'People near you are searching for your skills right now. Get your own profile page, appear on Google, and get found by clients directly. Free to list.',
   alternates: { canonical: '/for-workers' },
 }

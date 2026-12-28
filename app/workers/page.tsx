@@ -25,6 +25,45 @@ const SKILLS = [
 
 const RANK = ['Primary', 'Secondary', 'Tertiary']
 
+// When a trade has nobody yet, point people at the closest trades instead of a dead end.
+const RELATED: Record<string, string[]> = {
+  Landscaping: ['Gardener', 'Tree Felling', 'Paving'],
+  Gardener: ['Landscaping', 'Tree Felling', 'Handyman'],
+  'Tree Felling': ['Gardener', 'Landscaping'],
+  Paving: ['Brick Layer', 'Landscaping', 'Handyman'],
+  'Brick Layer': ['Plastering', 'Paving', 'Handyman'],
+  Roofing: ['Waterproofing', 'Ceiling', 'Handyman'],
+  Ceiling: ['Plastering', 'Handyman', 'Roofing'],
+  'Drain Cleaning': ['Plumber', 'Handyman'],
+  'Glass Specialist': ['Handyman', 'Kitchen Installer'],
+  Welding: ['Handyman', 'Security', 'Garage Door Specialist'],
+  'Pest Control': ['Cleaner', 'Domestic Worker'],
+  'Rubble Removal': ['Moving & Transport', 'Handyman'],
+  '4x4 Accessories': ['Mechanic', 'Panel Beater'],
+  'Wedding Venues': ['Baking & Catering', 'Photography'],
+  Flooring: ['Tiler', 'Carpenter'],
+  Plumber: ['Handyman', 'Drain Cleaning'],
+  Electrician: ['Handyman', 'Solar Installation'],
+}
+const SUPPORT_WA = '27621317657'
+
+async function getSuggestions(skill?: string, area?: string) {
+  const out: { label: string; href: string; count: number }[] = []
+  const { data } = await supabase.from('workers').select('skills, city, service_areas').eq('is_active', true).not('photo_url', 'is', null)
+  const all = (data ?? []) as { skills: string[]; city: string; service_areas: string[] | null }[]
+  const inArea = (w: (typeof all)[number]) => !area || (w.city ?? '').toLowerCase().includes(area.toLowerCase()) || (w.service_areas ?? []).includes(area)
+  if (skill && area) {
+    const n = all.filter(w => w.skills?.includes(skill)).length
+    if (n) out.push({ label: `${titleCase(tradePeople(skill))} in other areas`, href: `/workers?skill=${encodeURIComponent(skill)}`, count: n })
+  }
+  for (const r of skill ? (RELATED[skill] ?? ['Handyman']) : []) {
+    const n = all.filter(w => w.skills?.includes(r) && inArea(w)).length
+    if (n) out.push({ label: titleCase(tradePeople(r)) + (area ? ` in ${area}` : ''), href: `/workers?skill=${encodeURIComponent(r)}${area ? `&area=${encodeURIComponent(area)}` : ''}`, count: n })
+  }
+  if (!skill && area) out.push({ label: 'Everyone, all areas', href: '/workers', count: all.length })
+  return out.slice(0, 4)
+}
+
 type Worker = {
   id: string
   name: string
@@ -114,6 +153,8 @@ export default async function WorkersPage({
 }) {
   const { skill, area, sort, name } = await searchParams
   const workers = await getWorkers(skill, area, sort, name)
+  const suggestions = workers.length === 0 ? await getSuggestions(skill, area) : []
+  const askText = `Hi We Got Someone, I'm looking for ${skill ? `a ${skill.toLowerCase()}` : 'someone'}${area ? ` in ${area}` : ''}. Can you help?`
 
   return (
     <div className="relative min-h-screen bg-gray-50">
@@ -121,9 +162,9 @@ export default async function WorkersPage({
       <Navbar variant="public" />
       <SearchTracker trade={skill} area={area} results={workers.length} />
 
-      <div className="relative max-w-5xl mx-auto w-full px-6 py-10">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-1">
+      <div className="relative max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-10">
+        <div className="mb-3 sm:mb-6">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">
             {skill && area ? `${titleCase(tradePeople(skill))} in ${area}` : skill ? titleCase(tradePeople(skill)) : area ? `Workers in ${area}` : 'Find a Worker'}
           </h1>
           {workers.length > 0 && (
@@ -131,19 +172,34 @@ export default async function WorkersPage({
           )}
         </div>
 
-        <div className="bg-white rounded-2xl border border-gray-200 p-4 mb-6">
+        <div className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-4 mb-4 sm:mb-6">
           <WorkerSearch initialSkill={skill ?? ''} initialArea={area ?? ''} initialSort={sort ?? ''} initialName={name ?? ''} skills={SKILLS} />
         </div>
 
         {workers.length === 0 ? (
-          <div className="text-center py-24">
-            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-            </div>
-            <p className="text-lg font-semibold text-gray-700 mb-1">No workers found</p>
-            <p className="text-gray-400 text-sm">Try a different skill or area.</p>
+          <div className="text-center py-10 sm:py-16">
+            <p className="text-lg font-semibold text-gray-800 mb-1">
+              {skill ? `No ${tradePeople(skill).toLowerCase()} listed${area ? ` in ${area}` : ''} yet` : 'No workers found'}
+            </p>
+            <p className="text-gray-500 text-sm mb-6">But we can still help you find someone.</p>
+            {suggestions.length > 0 && (
+              <div className="max-w-sm mx-auto space-y-2.5 mb-6">
+                {suggestions.map(sg => (
+                  <Link key={sg.href} href={sg.href} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-3 hover:border-green-400">
+                    <span className="font-semibold text-gray-800 text-sm">{sg.label}</span>
+                    <span className="text-xs font-bold text-green-600">{sg.count} available →</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <a
+              href={`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent(askText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 bg-green-600 text-white font-semibold px-5 py-3 rounded-xl hover:bg-green-700"
+            >
+              WhatsApp us, we&apos;ll find someone
+            </a>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

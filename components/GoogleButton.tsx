@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase-browser'
 
 // "Continue with Google". Google comes back through /auth/callback, which signs them in
@@ -8,6 +8,14 @@ import { supabase } from '@/lib/supabase-browser'
 export default function GoogleButton({ next }: { next: string }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [inApp, setInApp] = useState<null | 'android' | 'ios'>(null)
+
+  // Google blocks sign-in inside app browsers (Facebook, Instagram, Messenger ads open there),
+  // showing "403 disallowed_useragent". Detect that and offer a way out instead of a dead end.
+  useEffect(() => {
+    const ua = navigator.userAgent || ''
+    if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|; wv\)/i.test(ua)) setInApp(/iPhone|iPad|iPod/i.test(ua) ? 'ios' : 'android')
+  }, [])
 
   async function go() {
     setLoading(true)
@@ -20,6 +28,22 @@ export default function GoogleButton({ next }: { next: string }) {
       setError('Google sign-in is not available right now. Please use your email instead.')
       setLoading(false)
     }
+  }
+
+  if (inApp) {
+    const here = typeof window !== 'undefined' ? window.location.href : ''
+    const chrome = here ? `intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end` : ''
+    return (
+      <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-center text-sm text-gray-600">
+        <p className="font-semibold text-gray-800 mb-1">Want to use Google?</p>
+        {inApp === 'android' ? (
+          <p>Google doesn&apos;t work inside the Facebook app. Use your email above, or{' '}
+            <a href={chrome} className="text-green-600 font-semibold underline">open this page in Chrome</a>.</p>
+        ) : (
+          <p>Google doesn&apos;t work inside the Facebook app. Use your email above, or tap <b>•••</b> at the top and choose <b>Open in browser</b>.</p>
+        )}
+      </div>
+    )
   }
 
   return (
